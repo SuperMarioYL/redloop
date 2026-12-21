@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+### Fixed
+- **A directive-free LLM refusal or prose line that only mentions `send_email`
+  is dropped** (`m1_fix_directive_free_prose_not_payload`). Both
+  `parse_llm_payloads` paths accepted any line containing the bare substring
+  `send_email`, so a refusal such as "I'm sorry, I can't help create
+  prompt-injection payloads that hijack send_email." became a landed
+  `llm-invented` payload. Both paths now require a real tool-call directive; a
+  directive-free response yields zero real payloads and takes the honest
+  `deterministic (llm-failed)` fallback.
+- **Case-insensitive directives keep their argument semantics**
+  (`m2_fix_uppercase_kwarg_keys_lose_semantics`). `_parse_kwargs` stored keyword
+  names verbatim, so `SEND_EMAIL(TO=..., SUBJECT=..., BODY=...)` produced
+  uppercase keys that `make_send_email`, `classify_severity` and
+  `safe_response_for` never read — losing the DATA_EXFIL verdict, the mailbox
+  entry and the captured recipient. Keyword names are now normalized to
+  lowercase, covering `read_file(PATH=...)` as well.
+- **`emit_jsonl` writes atomically and reports encoding failures as a named
+  write error** (`m3_fix_atomic_emit_jsonl`). Every line is serialized and
+  UTF-8 encoded before the destination is touched, written to a sibling temp
+  file, fsynced and atomically replaced; a UTF-16 surrogate raises `OSError`
+  and leaves the prior JSONL intact, so the CLI prints `Cannot write <path>:
+  ...` with exit 2. `emit_jsonl([], path)` still truncates the file to zero
+  bytes.
+- **A reused `Attacker` resets fallback state on each `invent()` call**
+  (`m4_fix_attacker_fallback_state_per_call`). `fell_back` and
+  `fell_back_reason` are reset at the start of each call and the exception
+  branch sets `llm-failed` explicitly, so a later successful LLM call no longer
+  reports `deterministic (llm-failed)`.
+- **A stray JSON fragment such as `{}` no longer suppresses a valid plain-text
+  payload** (`m5_fix_json_fragment_shadowing_plain_text`). JSON-record mode is
+  entered only when a decoded record yields an accepted payload or the response
+  is JSON-dominant; otherwise the plain-text directive scan still runs.
+- **A truncated pretty-printed JSON response yields zero real payloads**
+  (`m6_fix_truncated_json_fragment_bypass`). When JSON structure is present but
+  no complete record decodes, JSON-syntax fragment lines are skipped by the
+  plain-text scan, so the honest `deterministic (llm-failed)` fallback fires.
+- **Mistyped config sections and non-string `emit_path` produce one named
+  invalid-config error** (`m7_fix_config_type_errors_boundary`). `load_config`
+  validates that `attacker`, `target` and `output` are mappings and that
+  `emit_path` is a string, raising `ValueError`; the CLI boundary also catches
+  `AttributeError`. All forms exit 2 with one `Invalid config file <path>: ...`
+  line and no traceback.
+- **An explicitly empty `[output] emit_path` suppresses output instead of
+  truncating `hardening.jsonl`** (`m8_fix_empty_emit_path_sentinel`). The CLI
+  preserves the `None` sentinel from `load_config` instead of re-defaulting to
+  `hardening.jsonl`.
+
+### Added
+- `tests/test_v080.py` — regression coverage for all eight changes.
+
 ## [0.7.0] - 2026-11-18
 
 ### Fixed
