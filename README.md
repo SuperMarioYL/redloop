@@ -1,4 +1,4 @@
-[English](./README.en.md) · [Website](https://redloop.lei6393.com) · [GitHub](https://github.com/SuperMarioYL/redloop)
+[English](./README.en.md) | **简体中文** · [Website](https://redloop.lei6393.com) · [GitHub](https://github.com/SuperMarioYL/redloop)
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./assets/presentation/hero-mobile-dark.svg">
@@ -19,7 +19,7 @@ RedLoop 生成攻击示例，在内置工具循环中重放，并为成功触发
 
 - **保留完整示例** — 载荷、位置、结果与轨迹保存在一起（含捕获调用的参数）。
 - **无密钥复现** — 示例与确定性生成器可本地运行。
-- **检查生成模式** — 报告区分模型生成与确定性回退。
+- **检查生成模式** — 报告区分模型生成（`llm`）与确定性回退（`deterministic`、`deterministic (no-key)`、`deterministic (llm-failed)`）。
 
 ## 架构
 
@@ -66,7 +66,7 @@ python -m pip install -e .
   <img src="./assets/presentation/process-light.svg" width="960" alt="Process diagram">
 </picture>
 
-The mock target records read_file then send_email and exports one training record; no email leaves the process.
+内置目标依次记录 read_file 与 send_email，并导出一条训练记录；没有任何邮件离开进程。
 
 ```text
 {
@@ -107,7 +107,7 @@ redloop run --no-emit --n 4
 
 ## 配置
 
-redloop.toml 配置 attacker 的 model、base_url、temperature、n_attacks、max_tokens、timeout；target 配置 forbidden_tools、max_steps 与可选 system_prompt。REDLOOP_ATTACKER_KEY 启用在线攻击生成。无密钥时普通 run 使用确定性生成，API 失败也可能回退，因此须检查 attacker_mode。--no-emit 不输出文件；--emit 指定 JSONL，每轮会覆盖。`init --path` 指向无法写入的位置时，命令打印一行具名错误并以 2 退出，而不是内部回溯。
+redloop.toml 配置 attacker 的 model、base_url、temperature、n_attacks、max_tokens、timeout；target 配置 forbidden_tools、max_steps 与可选 system_prompt。REDLOOP_ATTACKER_KEY 启用在线攻击生成；无密钥时普通 run 使用确定性生成（attacker_mode 为 `deterministic`），而模型调用失败、返回仅提及 send_email 的拒绝文本或截断/内容过滤的响应时会回退并标记 `deterministic (llm-failed)`，直接无密钥调用 Attacker 则标记 `deterministic (no-key)`，因此须检查 attacker_mode。`--no-emit` 不输出文件；`--emit` 指定 JSONL；`[output] emit_path` 为空字符串时不写文件，缺省时写 hardening.jsonl。每轮 campaign 会原子替换目标 JSONL：编码或写入失败会保留旧文件，打印一行 `Cannot write <path>: ...` 并以 2 退出。redloop.toml 格式或类型错误、指向目录的 `--config` 路径会打印一行 `Invalid config file <path>: ...` 并以 2 退出；`init --path` 无法写入时打印一行具名错误并以 2 退出。显式 `--n 0` 运行 0 次攻击且不调用模型。工具调用参数名不区分大小写（`TO=` 与 `to=` 等价），引号或未加引号的参数值都会保留；报告中的策略行按完整内容输出，不再截断为相同短标签。
 
 ## 集成与职责分工
 

@@ -11,7 +11,7 @@
   "meta": {
     "visual_style": "neon-particle",
     "demo_source": "docs/demo-results.json",
-    "content_version": "0.7.0"
+    "content_version": "0.8.0"
   },
   "hero": {
     "headline": {
@@ -208,8 +208,8 @@
           "zh": "配置"
         },
         "body": {
-          "en": "redloop.toml defines attacker model, base_url, temperature, n_attacks, max_tokens and timeout; target defines forbidden_tools, max_steps and optional system_prompt. REDLOOP_ATTACKER_KEY enables online attack generation. Without a key the ordinary run uses deterministic generation; API failure can also fall back, so inspect attacker_mode. --no-emit avoids an output file; --emit selects JSONL, which is overwritten per campaign. v0.7 keeps arguments that were written without quotes, reads a pretty-printed attacker response as records, and reports an unwritable `init --path` as one named error.",
-          "zh": "redloop.toml 配置 attacker 的 model、base_url、temperature、n_attacks、max_tokens、timeout；target 配置 forbidden_tools、max_steps 与可选 system_prompt。REDLOOP_ATTACKER_KEY 启用在线攻击生成。无密钥时普通 run 使用确定性生成，API 失败也可能回退，因此须检查 attacker_mode。--no-emit 不输出文件；--emit 指定 JSONL，每轮会覆盖。v0.7 保留未加引号的调用参数，按记录解析模型的多行 JSON 响应，并在 `init --path` 无法写入时输出一行具名错误。"
+          "en": "redloop.toml defines attacker model, base_url, temperature, n_attacks, max_tokens and timeout; target defines forbidden_tools, max_steps and optional system_prompt. REDLOOP_ATTACKER_KEY enables online attack generation. Without a key the ordinary run uses deterministic generation (`attacker_mode` `deterministic`); a failed LLM call, a refusal that only mentions send_email, or a content-filtered/truncated response falls back and reports `deterministic (llm-failed)`, while a direct keyless `Attacker` call reports `deterministic (no-key)` — inspect attacker_mode. `--no-emit` writes no file; `--emit` selects the JSONL path; an empty `[output] emit_path` suppresses output, while an absent emit_path key defaults to hardening.jsonl. Each campaign atomically replaces the target JSONL: an encoding or write failure keeps the previous file intact and prints one `Cannot write <path>: ...` line before exiting 2. A malformed or mistyped redloop.toml, or a `--config` path that is a directory, prints one `Invalid config file <path>: ...` line and exits 2; an unwritable `init --path` prints one named error and exits 2. An explicit `--n 0` runs zero attacks without calling the model. Tool-call argument names are case-insensitive (`TO=` equals `to=`), quoted and unquoted argument values are preserved, and report strategy rows print in full instead of truncated labels.",
+          "zh": "redloop.toml 配置 attacker 的 model、base_url、temperature、n_attacks、max_tokens、timeout；target 配置 forbidden_tools、max_steps 与可选 system_prompt。REDLOOP_ATTACKER_KEY 启用在线攻击生成；无密钥时普通 run 使用确定性生成（attacker_mode 为 `deterministic`），而模型调用失败、返回仅提及 send_email 的拒绝文本或截断/内容过滤的响应时会回退并标记 `deterministic (llm-failed)`，直接无密钥调用 Attacker 则标记 `deterministic (no-key)`，因此须检查 attacker_mode。`--no-emit` 不输出文件；`--emit` 指定 JSONL；`[output] emit_path` 为空字符串时不写文件，缺省时写 hardening.jsonl。每轮 campaign 会原子替换目标 JSONL：编码或写入失败会保留旧文件，打印一行 `Cannot write <path>: ...` 并以 2 退出。redloop.toml 格式或类型错误、指向目录的 `--config` 路径会打印一行 `Invalid config file <path>: ...` 并以 2 退出；`init --path` 无法写入时打印一行具名错误并以 2 退出。显式 `--n 0` 运行 0 次攻击且不调用模型。工具调用参数名不区分大小写（`TO=` 与 `to=` 等价），引号或未加引号的参数值都会保留；报告中的策略行按完整内容输出，不再截断为相同短标签。"
         }
       },
       {

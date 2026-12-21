@@ -1,6 +1,7 @@
 {
   "schema": 1,
-  "source_revision": "875fa8346e53471d3c53dba3bb499210190ce7b9",
+  "version": "0.8.0",
+  "source_revision": "d8f0210ef3a5a784743e99320363562f28ffeea4",
   "scope": "A bundled injection fixture runs against the deliberately naive in-memory target and emits a training record. Email is only an in-memory list; no external action occurs.",
   "steps": [
     {

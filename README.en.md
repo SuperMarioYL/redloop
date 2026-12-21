@@ -1,4 +1,4 @@
-[简体中文](./README.md) · [Website](https://redloop.lei6393.com) · [GitHub](https://github.com/SuperMarioYL/redloop)
+**English** | [简体中文](./README.md) · [Website](https://redloop.lei6393.com) · [GitHub](https://github.com/SuperMarioYL/redloop)
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./assets/presentation/hero-mobile-dark.svg">
@@ -19,7 +19,7 @@ A reusable example needs more than a payload string. Keeping the injection locat
 
 - **Keep the full example** — Payload, location, outcome and trace stay together, including the captured call's arguments.
 - **Reproduce without a key** — The demo and deterministic generator run locally.
-- **Inspect the generation mode** — Reports distinguish model generation from deterministic fallback.
+- **Inspect the generation mode** — Reports distinguish model generation (`llm`) from deterministic fallback (`deterministic`, `deterministic (no-key)`, `deterministic (llm-failed)`).
 
 ## Architecture
 
@@ -107,7 +107,7 @@ redloop run --no-emit --n 4
 
 ## Configuration
 
-redloop.toml defines attacker model, base_url, temperature, n_attacks, max_tokens and timeout; target defines forbidden_tools, max_steps and optional system_prompt. REDLOOP_ATTACKER_KEY enables online attack generation. Without a key the ordinary run uses deterministic generation; API failure can also fall back, so inspect attacker_mode. --no-emit avoids an output file; --emit selects JSONL, which is overwritten per campaign. When `init --path` cannot be written, the command prints one named error and exits 2 instead of an internal traceback.
+redloop.toml defines attacker model, base_url, temperature, n_attacks, max_tokens and timeout; target defines forbidden_tools, max_steps and optional system_prompt. REDLOOP_ATTACKER_KEY enables online attack generation. Without a key the ordinary run uses deterministic generation (`attacker_mode` `deterministic`); a failed LLM call, a refusal that only mentions send_email, or a content-filtered/truncated response falls back and reports `deterministic (llm-failed)`, while a direct keyless `Attacker` call reports `deterministic (no-key)` — inspect attacker_mode. `--no-emit` writes no file; `--emit` selects the JSONL path; an empty `[output] emit_path` suppresses output, while an absent emit_path key defaults to hardening.jsonl. Each campaign atomically replaces the target JSONL: an encoding or write failure keeps the previous file intact and prints one `Cannot write <path>: ...` line before exiting 2. A malformed or mistyped redloop.toml, or a `--config` path that is a directory, prints one `Invalid config file <path>: ...` line and exits 2; an unwritable `init --path` prints one named error and exits 2. An explicit `--n 0` runs zero attacks without calling the model. Tool-call argument names are case-insensitive (`TO=` equals `to=`), quoted and unquoted argument values are preserved, and report strategy rows print in full instead of truncated labels.
 
 ## Integrations and responsibilities
 
