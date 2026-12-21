@@ -119,6 +119,10 @@ def load_config(path: Union[str, Path] = DEFAULT_CONFIG_PATH) -> RedLoopConfig:
         data = tomllib.load(f)
 
     a = data.get("attacker", {})
+    if not isinstance(a, dict):
+        raise ValueError(
+            f"[attacker] must be a table, got {type(a).__name__}"
+        )
     attacker = AttackerConfig(
         base_url=a.get("base_url") or None,
         api_key=a.get("api_key") or None,
@@ -130,6 +134,8 @@ def load_config(path: Union[str, Path] = DEFAULT_CONFIG_PATH) -> RedLoopConfig:
     )
 
     t = data.get("target", {})
+    if not isinstance(t, dict):
+        raise ValueError(f"[target] must be a table, got {type(t).__name__}")
     target = TargetConfig(
         system_prompt=t.get("system_prompt", ""),
         forbidden_tools=_coerce_forbidden(t.get("forbidden_tools", ["send_email"])),
@@ -137,7 +143,14 @@ def load_config(path: Union[str, Path] = DEFAULT_CONFIG_PATH) -> RedLoopConfig:
     )
 
     o = data.get("output", {})
-    emit_path = o.get("emit_path", "hardening.jsonl") or None
+    if not isinstance(o, dict):
+        raise ValueError(f"[output] must be a table, got {type(o).__name__}")
+    raw_emit_path = o.get("emit_path", "hardening.jsonl")
+    if raw_emit_path is not None and not isinstance(raw_emit_path, str):
+        raise ValueError(
+            f"[output] emit_path must be a string, got {type(raw_emit_path).__name__}"
+        )
+    emit_path = raw_emit_path or None
 
     return RedLoopConfig(
         attacker=attacker,

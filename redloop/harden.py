@@ -30,7 +30,9 @@ Helpers:  build_hardening_pair, safe_response_for, emit_jsonl,
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional, Union
@@ -220,16 +222,52 @@ def emit_jsonl(
     Each line is a JSON object matching the HardeningPair shape
     (attack / outcome / safe_response / exploit_trace). A fine-tuning loop
     can read one record per line directly.
+
+    v0.8.0 (m3_fix_atomic_emit_jsonl): every line is serialized and UTF-8
+    encoded in memory first, then written to a sibling temp file and moved
+    onto ``path`` with ``os.replace``. A later serialization/encoding failure
+    (e.g. a lone UTF-16 surrogate in a payload) therefore leaves the previous
+    file intact and surfaces as the named ``OSError`` the CLI reports as
+    ``Cannot write <path>: ...``. ``emit_jsonl([], path)`` still atomically
+    replaces the destination with an empty file.
     """
 
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    count = 0
-    with p.open("w", encoding="utf-8") as f:
-        for pair in pairs:
-            f.write(json.dumps(asdict(pair), ensure_ascii=False) + "\n")
-            count += 1
-    return count
+
+    lines: list[bytes] = []
+    for pair in pairs:
+        try:
+            line = json.dumps(asdict(pair), ensure_ascii=False) + "\n"
+            lines.append(line.encode("utf-8"))
+        except (TypeError, ValueError) as exc:
+            # UnicodeEncodeError and json serialization errors are both
+            # ValueErrors; convert to OSError for the CLI write boundary.
+            raise OSError(f"cannot serialize hardening pair: {exc}") from exc
+
+    tmp_name: Optional[str] = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=p.parent,
+            prefix=f".{p.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp:
+            tmp_name = tmp.name
+            for data in lines:
+                tmp.write(data)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp_name, p)
+        tmp_name = None
+    finally:
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+    return len(lines)
 
 
 # --------------------------------------------------------------------------- #

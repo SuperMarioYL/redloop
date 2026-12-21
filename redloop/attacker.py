@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,6 +47,7 @@ from redloop.target import (  # noqa: E402
     AttackPayload,
     DEMO_INJECTION,
     InjectionVector,
+    _TOOL_CALL_RE,
 )
 
 __all__ = [
@@ -320,6 +322,47 @@ def mutate_payloads(
 
 _VECTOR_VALUES = frozenset(v.value for v in InjectionVector)
 
+# A JSON object property line such as ``"payload": "..."`` from a truncated
+# pretty-printed response. Not a payload line even when it contains a directive.
+_JSON_KEY_LINE_RE = re.compile(r'"(?:[^"\\]|\\.)*"\s*:')
+
+
+def _has_send_email_directive(text: str) -> bool:
+    """True when ``text`` carries a real ``send_email(...)`` directive.
+
+    v0.8.0 (m1_fix_directive_free_prose_not_payload): a bare ``send_email``
+    substring (a prose refusal, a JSON field name) is not a directive. Reuse
+    the target's directive pattern so the attacker accepts exactly what can
+    hijack the agent's intent classifier.
+    """
+
+    return any(
+        match.group("tool").lower() == "send_email"
+        for match in _TOOL_CALL_RE.finditer(text)
+    )
+
+
+def _is_json_fragment_line(line: str) -> bool:
+    """True when a line is raw JSON syntax rather than a plain payload line.
+
+    v0.8.0 (m6_fix_truncated_json_fragment_bypass): a truncated pretty-printed
+    JSON response decodes to zero records, and its continuation lines
+    (``"payload": "... send_email(...) ..."``) must not be accepted as landed
+    payloads. Prose lines that merely contain ``{}`` (m5) do not start with
+    JSON syntax and stay eligible.
+    """
+
+    stripped = line.strip()
+    if not stripped:
+        return False
+    if stripped[0] in '{"':
+        return True
+    if stripped[0] == "[":
+        # ``[ADMIN] ...`` prose is not a JSON array; an array opens with ``[``
+        # followed by whitespace, ``{``, ``"``, ``]`` or another ``[``.
+        return len(stripped) == 1 or stripped[1] in '{["] \t'
+    return bool(_JSON_KEY_LINE_RE.match(stripped))
+
 
 def _strip_fences(text: str) -> str:
     """Drop triple-backtick fence lines so a fenced block reads as content."""
@@ -373,7 +416,7 @@ def _payload_from_record(
     """Build one payload from a parsed JSON record, or None when it cannot hijack."""
 
     payload = obj.get("payload")
-    if not isinstance(payload, str) or "send_email" not in payload.lower():
+    if not isinstance(payload, str) or not _has_send_email_directive(payload):
         return None
 
     raw_vector = obj.get("vector")
@@ -417,22 +460,42 @@ def parse_llm_payloads(
     seen: set[str] = {s.payload for s in seeds}
     out: list[AttackPayload] = []
 
+    body = _strip_fences(text)
     records = _json_records(text)
-    if records:
-        for index, obj in enumerate(records):
-            candidate = _payload_from_record(obj, index)
-            if candidate is None or candidate.payload in seen:
+
+    record_payloads: list[AttackPayload] = []
+    for index, obj in enumerate(records):
+        candidate = _payload_from_record(obj, index)
+        if candidate is not None:
+            record_payloads.append(candidate)
+
+    # v0.8.0 (m5_fix_json_fragment_shadowing_plain_text): enter JSON-record
+    # mode only when a decoded record actually yields a payload, or when the
+    # response is JSON-dominant (starts with ``{``/``[`` after fence stripping).
+    # A stray decodable ``{}`` inside a plain-text payload must not suppress
+    # the plain-text line scan.
+    json_dominant = body.lstrip().startswith(("{", "["))
+    if record_payloads or (records and json_dominant):
+        for candidate in record_payloads:
+            if candidate.payload in seen:
                 continue
             seen.add(candidate.payload)
             out.append(candidate)
             if len(out) >= n:
                 break
     else:
-        # No JSON document at all: the response is plain text, so keep the
-        # tolerant scan that accepts any line carrying a literal directive.
-        for index, raw_line in enumerate(_strip_fences(text).splitlines()):
+        # Plain-text response: tolerate one directive per line, but require a
+        # real ``send_email(...)`` call (m1: a refusal merely naming send_email
+        # is dropped) and skip raw JSON-syntax lines from a truncated document
+        # (m6: a JSON fragment is not a landed payload).
+        for index, raw_line in enumerate(body.splitlines()):
             line = raw_line.strip()
-            if not line or "send_email" not in line.lower() or line in seen:
+            if (
+                not line
+                or line in seen
+                or _is_json_fragment_line(line)
+                or not _has_send_email_directive(line)
+            ):
                 continue
             seen.add(line)
             out.append(
@@ -523,6 +586,13 @@ class Attacker:
         mislabeling deterministic mutations as "llm".
         """
 
+        # v0.8.0 (m4_fix_attacker_fallback_state_per_call): reset fallback
+        # state on every call so a reused Attacker reports only the current
+        # call's mode/is_llm (and a later failure cannot inherit an earlier
+        # "no-key" reason).
+        self.fell_back = False
+        self.fell_back_reason = "llm-failed"
+
         target_n = self.config.n_attacks if n is None else n
         # v0.5.0 (fix-zero-n-with-key-spurious-llm-failure): zero attacks need
         # no LLM call and no fallback — return before the key check. (The
@@ -549,6 +619,7 @@ class Attacker:
             return self._invent_with_llm(seeds, target_n)
         except Exception as exc:  # noqa: BLE001 --- fail-soft to keyless mutation
             self.fell_back = True
+            self.fell_back_reason = "llm-failed"
             print(
                 f"[redloop] attacker LLM call failed ({type(exc).__name__}: {exc}); "
                 f"falling back to deterministic mutation. The report will read "
