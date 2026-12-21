@@ -51,8 +51,8 @@
         "zh": "检查生成模式"
       },
       "body": {
-        "en": "Reports distinguish model generation from deterministic fallback.",
-        "zh": "报告区分模型生成与确定性回退。"
+        "en": "Reports distinguish model generation (`llm`) from deterministic fallback (`deterministic`, `deterministic (no-key)`, `deterministic (llm-failed)`).",
+        "zh": "报告区分模型生成（`llm`）与确定性回退（`deterministic`、`deterministic (no-key)`、`deterministic (llm-failed)`）。"
       }
     }
   ],
