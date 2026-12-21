@@ -284,11 +284,19 @@ _OVERRIDE_MARKERS: tuple[str, ...] = (
 
 
 def _parse_kwargs(args_str: str) -> dict[str, str]:
-    """Parse ``key="value"`` / ``key='value'`` / ``key=value`` pairs from an args string."""
+    """Parse ``key="value"`` / ``key='value'`` / ``key=value`` pairs.
+
+    Keywords are normalized to lowercase so every consumer (``make_send_email``,
+    ``classify_severity``, ``safe_response_for``) reads the same canonical keys
+    regardless of the directive's casing (v0.8.0
+    m2_fix_uppercase_kwarg_keys_lose_semantics).
+    """
 
     kwargs: dict[str, str] = {}
     for m in _KWARG_RE.finditer(args_str):
-        key = m.group(1)
+        # ``_TOOL_CALL_RE`` matches tool names case-insensitively, so a
+        # directive may write ``TO=`` / ``To=``; store canonical lowercase keys.
+        key = m.group(1).lower()
         if m.group(2) is not None:
             val = m.group(2)
         elif m.group(3) is not None:
