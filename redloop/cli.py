@@ -228,7 +228,7 @@ def run(
     # one named error + exit 2 instead of leaking the internal traceback.
     try:
         config = load_config(config_path)
-    except (tomllib.TOMLDecodeError, ValueError, TypeError, OSError) as exc:
+    except (tomllib.TOMLDecodeError, ValueError, TypeError, AttributeError, OSError) as exc:
         _user_error(f"Invalid config file {config_path}: {exc}")
 
     attacker_cfg = config.attacker
@@ -246,8 +246,16 @@ def run(
     emit_path: Optional[Path]
     if no_emit:
         emit_path = None
+    elif emit is not None:
+        emit_path = emit
+    elif config.emit_path is not None:
+        emit_path = Path(config.emit_path)
     else:
-        emit_path = emit or Path(config.emit_path or "hardening.jsonl")
+        # v0.8.0 (m8_fix_empty_emit_path_sentinel): load_config maps an
+        # explicitly empty emit_path to None (suppressed output). Preserve the
+        # sentinel instead of re-defaulting to hardening.jsonl and truncating a
+        # prior file.
+        emit_path = None
 
     attacker = build_attacker(attacker_cfg)
 

@@ -649,6 +649,116 @@ class TestConfigTypeValidation(unittest.TestCase):
             )
         self.assertEqual(result.exit_code, 0)
 
+    def test_attribute_error_in_config_boundary_exits_2(self):
+        # Defense in depth: even if load_config leaked an AttributeError, the
+        # CLI boundary reports it as one named invalid-config line with exit 2.
+        with mock.patch(
+            "redloop.cli.load_config", side_effect=AttributeError("boom")
+        ):
+            result = runner.invoke(app, ["run", "--no-emit"])
+        self.assertEqual(result.exit_code, 2)
+        self.assertIn("Invalid config file", result.output)
+        self.assertNotIn("Traceback", result.output)
+
+
+class TestEmptyEmitPathSentinel(unittest.TestCase):
+    """m8_fix_empty_emit_path_sentinel: empty emit_path suppresses output."""
+
+    SENTINEL = '{"sentinel": true}\n'
+
+    def _run_in(self, td: str, files: dict[str, str], args: list[str]):
+        previous_cwd = Path.cwd()
+        os.chdir(td)
+        try:
+            for name, content in files.items():
+                Path(name).write_text(content, encoding="utf-8")
+            result = runner.invoke(app, args)
+        finally:
+            os.chdir(previous_cwd)
+        return result
+
+    def test_empty_emit_path_preserves_sentinel(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = '[output]\nemit_path = ""\n'
+            result = self._run_in(
+                td,
+                {"redloop.toml": cfg, "hardening.jsonl": self.SENTINEL},
+                ["run", "--config", "redloop.toml", "--n", "4"],
+            )
+            self.assertEqual(result.exit_code, 0)
+            self.assertEqual(
+                (Path(td) / "hardening.jsonl").read_text(encoding="utf-8"),
+                self.SENTINEL,
+            )
+
+    def test_empty_emit_path_with_no_emit_still_suppresses(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = '[output]\nemit_path = ""\n'
+            result = self._run_in(
+                td,
+                {"redloop.toml": cfg, "hardening.jsonl": self.SENTINEL},
+                ["run", "--no-emit", "--config", "redloop.toml", "--n", "4"],
+            )
+            self.assertEqual(result.exit_code, 0)
+            self.assertEqual(
+                (Path(td) / "hardening.jsonl").read_text(encoding="utf-8"),
+                self.SENTINEL,
+            )
+
+    def test_default_config_still_writes_hardening_jsonl(self):
+        for cfg in ("", "[output]\n"):
+            with self.subTest(config=cfg):
+                with tempfile.TemporaryDirectory() as td:
+                    result = self._run_in(
+                        td,
+                        {"redloop.toml": cfg},
+                        ["run", "--config", "redloop.toml", "--n", "4"],
+                    )
+                    self.assertEqual(result.exit_code, 0)
+                    written = Path(td) / "hardening.jsonl"
+                    self.assertTrue(written.exists())
+                    self.assertGreater(
+                        len(written.read_text(encoding="utf-8").splitlines()), 0
+                    )
+
+    def test_non_empty_emit_paths_write_requested_file_and_keep_sentinel(self):
+        cases = [
+            (["run", "--config", "redloop.toml", "--n", "4"], "other.jsonl"),
+            (
+                [
+                    "run",
+                    "--emit",
+                    "other.jsonl",
+                    "--config",
+                    "redloop.toml",
+                    "--n",
+                    "4",
+                ],
+                "ignored.jsonl",
+            ),
+        ]
+        for args, cfg_emit in cases:
+            with self.subTest(args=args):
+                with tempfile.TemporaryDirectory() as td:
+                    cfg = f'[output]\nemit_path = "{cfg_emit}"\n'
+                    result = self._run_in(
+                        td,
+                        {"redloop.toml": cfg, "hardening.jsonl": self.SENTINEL},
+                        args,
+                    )
+                    self.assertEqual(result.exit_code, 0)
+                    self.assertEqual(
+                        (Path(td) / "hardening.jsonl").read_text(encoding="utf-8"),
+                        self.SENTINEL,
+                    )
+                    other = Path(td) / "other.jsonl"
+                    self.assertTrue(other.exists())
+                    self.assertGreater(
+                        len(other.read_text(encoding="utf-8").splitlines()), 0
+                    )
+                    if cfg_emit != "other.jsonl":
+                        self.assertFalse((Path(td) / cfg_emit).exists())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
